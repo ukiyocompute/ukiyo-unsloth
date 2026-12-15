@@ -10,9 +10,12 @@ from .core import launch, ssh
 
 NAME = "unsloth"                                    # the session file is ~/.ukiyo/unsloth-session.json
 WORK = "/root/ukiyo-unsloth"
-RUN_OUTPUTS = WORK + "/run/outputs"
+STUDIO_HOME = "/root/.unsloth/studio"               # where Unsloth's installer puts it; Unsloth reads and writes only below this
+RUN_NAME = "ukiyo-run"
+RUN_OUTPUTS = f"{STUDIO_HOME}/outputs/{RUN_NAME}"   # `unsloth train` refuses an output folder outside its own outputs folder
+DATA_UPLOADS = f"{STUDIO_HOME}/assets/datasets/uploads"   # and reads local datasets only from its own uploads folder
 STUDIO_PORT = 8888
-STUDIO_RESULTS = ("/root/.unsloth/studio/outputs", "/root/.unsloth/studio/exports")
+STUDIO_RESULTS = (STUDIO_HOME + "/outputs", STUDIO_HOME + "/exports")
 CONFIG_TYPES = (".yaml", ".yml", ".json")
 DATA_TYPE = re.compile(r"^\.[A-Za-z0-9]{1,8}$")
 HF_TOKEN = re.compile(r"^[A-Za-z0-9_-]{8,200}$")
@@ -112,16 +115,19 @@ def studio(console, api, *, gpu, count, cap, results, make_remote=ssh.Remote, po
 
 
 def _plan_uploads(config, data):
-    """(local file, fixed remote name) for the config and each dataset. Nothing else is ever read or sent."""
+    """(local file, fixed remote path, name given to `unsloth train`) for the config and each dataset.
+    Nothing else is ever read or sent."""
     config = Path(config).expanduser()
     if config.suffix.lower() not in CONFIG_TYPES or not config.is_file():
         raise UnslothError(f"{config} is not a YAML or JSON config file.")
-    uploads = [(config, "config" + config.suffix.lower())]
+    name = "config" + config.suffix.lower()
+    uploads = [(config, f"{WORK}/run/{name}", name)]
     for index, item in enumerate(data or []):
         file = Path(item).expanduser()
         if not file.is_file() or not DATA_TYPE.fullmatch(file.suffix):
             raise UnslothError(f"{file} is not a dataset file.")
-        uploads.append((file, f"data/{index}{file.suffix.lower()}"))
+        name = f"ukiyo-{index}{file.suffix.lower()}"
+        uploads.append((file, f"{DATA_UPLOADS}/{name}", name))
     return uploads
 
 
@@ -137,10 +143,10 @@ def train(console, api, *, config, data, gpu, count, cap, results, hf_token_from
     code = 1
     try:
         install(console, remote)
-        for source, name in uploads:
-            remote.send_file(source, f"{WORK}/run/{name}")
+        for source, target, _ in uploads:
+            remote.send_file(source, target)
         console.say("Training. The log follows; Ctrl-C ends the session.")
-        code = remote.stream(_shell(_script("train.sh"), *[name for _, name in uploads]), stdin=token + "\n",
+        code = remote.stream(_shell(_script("train.sh"), *[name for _, _, name in uploads]), stdin=token + "\n",
                              hide=(token,), on_line=lambda line: console.say("  " + line))
         if code == 0:
             try:

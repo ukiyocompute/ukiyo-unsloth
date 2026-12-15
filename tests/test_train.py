@@ -6,7 +6,7 @@ from unittest import mock
 from helpers import Base, ScriptedConsole
 
 from ukiyo_unsloth import cli
-from ukiyo_unsloth.unsloth import RUN_OUTPUTS
+from ukiyo_unsloth.unsloth import RUN_OUTPUTS, STUDIO_RESULTS
 
 
 class TrainTest(Base):
@@ -32,16 +32,22 @@ class TrainTest(Base):
         self.assertEqual(kinds, ["install", "send", "send", "train", "size", "fetch"])
         self.assertEqual(self.calls("send"), [
             ("send", str(self.config), "/root/ukiyo-unsloth/run/config.yaml"),
-            ("send", str(self.data), "/root/ukiyo-unsloth/run/data/0.jsonl")])
+            ("send", str(self.data), "/root/.unsloth/studio/assets/datasets/uploads/ukiyo-0.jsonl")])
         self.assertTrue(list((self.work / "out").glob("*/adapter_model.safetensors")))
         self.assertEqual(self.statuses(), ["TERMINATED"])
         self.assertIn("Final charge", self.console.text)
         self.assertEqual(self.console.asked, [])                    # no question: it finishes by itself
 
+    def test_output_folder_is_inside_unsloths_own_outputs_folder(self):
+        self.assertEqual(RUN_OUTPUTS, STUDIO_RESULTS[0] + "/ukiyo-run")
+        self.run_train()
+        self.assertEqual(self.calls("fetch")[0][1], RUN_OUTPUTS)
+
     def test_local_names_never_reach_a_remote_command(self):
         self.run_train("--data", str(self.data))
         _, _, argv, stdin, _ = self.calls("stream")[1]
-        self.assertEqual(argv[3:], ["bash", "config.yaml", "data/0.jsonl"])
+        self.assertEqual(argv[3:], ["bash", "config.yaml", "ukiyo-0.jsonl"])
+        self.assertIn("--output-dir ukiyo-run", argv[2])
         self.assertEqual(stdin, "\n")
         self.assertNotIn("rm -rf", json.dumps(argv))
         self.assertNotIn("my config", json.dumps(argv))
