@@ -117,11 +117,10 @@ class CleanupTest(Base):
         self.assertEqual((state["sleeps"], state["says"]), (2, 2))
         self.assert_nothing_left()
 
-    def test_real_signals_during_the_stop_are_only_noted(self):
+    def test_real_signals_during_the_stop_are_held_and_then_dropped(self):
         console = ScriptedConsole(self.fake, answers=["n"], interrupt_after=8)
-        real_sleep, state = console.sleep, {"stopping": False, "sent": 0}
+        real_sleep, real_say, state = console.sleep, console.say, {"stopping": False, "sent": 0}
         self.fake.fail_next("terminate", 503, "UNAVAILABLE")
-        real_say = console.say
         def say(text=""):
             if text.startswith("Stopping the GPU session"):
                 state["stopping"] = True
@@ -132,11 +131,39 @@ class CleanupTest(Base):
                 state["sent"] += 1
             real_sleep(seconds)
         console.sleep, console.say = sleep, say
-        before = signal.getsignal(signal.SIGINT)
-        self.assertEqual(self.studio(console), 0)
-        self.assertEqual(state["sent"], 3)                          # SIGINT, SIGTERM and SIGHUP all arrived mid-stop
-        self.assertIn("Still stopping", self.console.text)
-        self.assertIs(signal.getsignal(signal.SIGINT), before)
+        before = {number: signal.getsignal(number) for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+        self.assertEqual(self.studio(console), 0)                   # none of the three cut the stop short
+        self.assertEqual(state["sent"], 3)
+        self.assertIn("Final charge", self.console.text)
+        self.assert_nothing_left()
+        after = {number: signal.getsignal(number) for number in before}
+        self.assertEqual(after, {number: cli._interrupt for number in (signal.SIGTERM, signal.SIGHUP)} | {signal.SIGINT: before[signal.SIGINT]})
+        self.assertEqual(signal.pthread_sigmask(signal.SIG_BLOCK, []), set())     # nothing is left held
+
+    def test_signal_at_the_first_instant_of_a_stop_cannot_abandon_it(self):
+        self.running_session()
+        from ukiyo_unsloth.core import launch
+        real = launch._hold_signals
+        def hold():
+            mask = real()
+            os.kill(os.getpid(), signal.SIGHUP)                     # arrives the moment the stop begins
+            os.kill(os.getpid(), signal.SIGINT)
+            return mask
+        console = ScriptedConsole(self.fake)
+        with mock.patch.object(launch, "_hold_signals", hold):
+            self.assertEqual(cli.main(["stop"], console=console), 0)
+        self.assertIn("Final charge", console.text)
+        self.assert_nothing_left()
+        self.assertEqual(signal.pthread_sigmask(signal.SIG_BLOCK, []), set())
+
+    def test_stop_from_another_thread_still_stops(self):
+        import threading
+        self.running_session()
+        console, result = ScriptedConsole(self.fake), []
+        worker = threading.Thread(target=lambda: result.append(cli.main(["stop"], console=console)))
+        worker.start()
+        worker.join(30)
+        self.assertEqual(result, [0])
         self.assert_nothing_left()
 
     def test_stop_command_interrupted_twice_still_stops(self):

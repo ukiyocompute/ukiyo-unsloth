@@ -87,22 +87,45 @@ def _tell(console, text):
         pass
 
 
+_HELD = tuple(getattr(signal, name) for name in ("SIGINT", "SIGTERM", "SIGHUP") if hasattr(signal, name))
+
+
+def _hold_signals():
+    """Hold Ctrl-C, kill and hangup at the operating system, in one call. Returns what to hand to _release_signals."""
+    try:
+        return signal.pthread_sigmask(signal.SIG_BLOCK, _HELD)
+    except (AttributeError, ValueError, OSError):
+        return None                                         # no such call on this system
+
+
+def _release_signals(mask):
+    """Drop whatever arrived while held (the stop is done, so there is nothing left to interrupt), then let go."""
+    if mask is None:
+        return
+    previous = {}
+    for number in _HELD:
+        try:
+            previous[number] = signal.signal(number, signal.SIG_IGN)     # still held: this cannot be interrupted
+        except (ValueError, OSError, TypeError):
+            pass                                            # not the main thread: only the main thread gets signals
+    try:
+        signal.pthread_sigmask(signal.SIG_SETMASK, mask)    # anything waiting is delivered here, to "ignore"
+    finally:
+        for number, handler in previous.items():
+            try:
+                signal.signal(number, handler)
+            except (ValueError, OSError, TypeError):
+                pass
+
+
 def finish(console, rental):
     """End the rental and report the charge. Safe to call twice.
 
-    From the first line until Ukiyo has accepted the stop, Ctrl-C, a kill and a closed terminal are only noted.
-    However many arrive, and whenever, the loop goes round again; nothing leaves it but a finished stop."""
-    def noted(signum, frame):
-        _tell(console, "Still stopping. The session is not left running; please wait.")
-
-    previous = {}
-    for name in ("SIGINT", "SIGTERM", "SIGHUP"):
-        try:
-            previous[name] = signal.signal(getattr(signal, name), noted)
-        except (AttributeError, ValueError):
-            pass                                            # no such signal here, or not the main thread
-    notes, result = ["Stopping the GPU session…"], None
+    Its first act is to hold Ctrl-C, kill and hangup, and its last is to let go of them, so no signal can cut a
+    stop short. An interrupt raised any other way inside the loop only sends it round again."""
+    mask = _hold_signals()
     try:
+        notes, result = ["Stopping the GPU session. This cannot be interrupted…"], None
         while True:
             try:
                 try:
@@ -117,22 +140,18 @@ def finish(console, rental):
                 break
             except KeyboardInterrupt:
                 notes.append("Still stopping. The session is not left running; please wait.")
+        if result is None:
+            return None
+        if result["chargeFinal"]:
+            _tell(console, f"Final charge: {money(result['chargedMinor'])}")
+        else:
+            _tell(console, f"The GPU is stopped. Charged so far: {money(result['chargedMinor'])}; "
+                           "Ukiyo confirms the final amount a few minutes later.")
+        if result.get("reason") == "order_limit_reached":
+            _tell(console, "The session ended because it reached its cap.")
+        return result
     finally:
-        for name, handler in previous.items():
-            try:
-                signal.signal(getattr(signal, name), handler)
-            except (ValueError, TypeError):
-                pass
-    if result is None:
-        return None
-    if result["chargeFinal"]:
-        _tell(console, f"Final charge: {money(result['chargedMinor'])}")
-    else:
-        _tell(console, f"The GPU is stopped. Charged so far: {money(result['chargedMinor'])}; "
-                       "Ukiyo confirms the final amount a few minutes later.")
-    if result.get("reason") == "order_limit_reached":
-        _tell(console, "The session ended because it reached its cap.")
-    return result
+        _release_signals(mask)
 
 
 __all__ = ["LaunchError", "RentalError", "bring_up", "cap_minor", "finish"]
