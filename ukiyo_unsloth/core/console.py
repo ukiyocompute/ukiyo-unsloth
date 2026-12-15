@@ -11,7 +11,10 @@ class Console:
         self.interactive = sys.stdin.isatty()
 
     def say(self, text=""):
-        print(text, flush=True)
+        try:
+            print(text, flush=True)
+        except (OSError, ValueError):
+            pass                        # the terminal went away; the work, and above all a stop, carries on
 
     def ask(self, prompt):
         """One line from the keyboard. Empty when there is no keyboard."""

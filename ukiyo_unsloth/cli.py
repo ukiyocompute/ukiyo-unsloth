@@ -80,7 +80,7 @@ def main(argv=None, console=None, make_remote=ssh.Remote):
         console.say("Stopped.")
         return 130
     except (launch.LaunchError, account.SetupError, unsloth.UnslothError, RentalError, ssh.RemoteError,
-            ApiError, PermissionError, ValueError) as error:
+            ApiError, OSError, ValueError) as error:
         console.say("Error: " + (getattr(error, "message", None) or str(error)))
         return 1
 

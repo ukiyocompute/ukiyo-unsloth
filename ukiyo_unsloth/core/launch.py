@@ -77,26 +77,41 @@ def bring_up(console, api, name, *, gpu, count, cap, make_remote=ssh.Remote, pol
         raise
 
 
+def _tell(console, text):
+    """Say it if the terminal is still there. A closed or broken terminal never gets in the way of a stop."""
+    try:
+        console.say(text)
+    except Exception:
+        pass
+
+
 def finish(console, rental):
-    """End the rental and report the charge. Safe to call twice."""
-    if not (rental.record or rental.load()):
-        return None
-    console.say("Stopping the GPU session…")
+    """End the rental and report the charge. Safe to call twice. Nothing said or interrupted here skips the stop."""
+    try:
+        if not (rental.record or rental.load()):
+            return None
+    except (OSError, ValueError, RentalError):
+        if not rental.record:
+            return None                                     # nothing in memory and nothing readable: nothing was sent
+    announced, result = False, None
     while True:
         try:
+            if not announced:
+                announced = True
+                _tell(console, "Stopping the GPU session…")
             result = rental.stop(on_wait=lambda _: None)
             break
         except KeyboardInterrupt:
-            console.say("Still stopping. The session is not left running; please wait.")
+            _tell(console, "Still stopping. The session is not left running; please wait.")
     if result is None:
         return None
     if result["chargeFinal"]:
-        console.say(f"Final charge: {money(result['chargedMinor'])}")
+        _tell(console, f"Final charge: {money(result['chargedMinor'])}")
     else:
-        console.say(f"The GPU is stopped. Charged so far: {money(result['chargedMinor'])}; "
-                    "Ukiyo confirms the final amount a few minutes later.")
+        _tell(console, f"The GPU is stopped. Charged so far: {money(result['chargedMinor'])}; "
+                       "Ukiyo confirms the final amount a few minutes later.")
     if result.get("reason") == "order_limit_reached":
-        console.say("The session ended because it reached its cap.")
+        _tell(console, "The session ended because it reached its cap.")
     return result
 
 

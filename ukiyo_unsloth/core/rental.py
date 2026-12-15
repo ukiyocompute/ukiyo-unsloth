@@ -106,7 +106,11 @@ class Rental:
         self.record = {"idempotencyKey": str(uuid.uuid4()), "request": request, "rentalId": None,
                        "deploymentId": None, "budgetMinor": budget_minor,
                        "hourlyPriceMinor": offer["hourlyPriceMinor"], "startedAt": int(time.time() * 1000)}
-        self.save()
+        try:
+            self.save()
+        except BaseException:
+            self.record = None          # not saved, so not sent: there is no request for anyone to recover
+            raise
         try:
             rental = self._rent()
         except ApiError:

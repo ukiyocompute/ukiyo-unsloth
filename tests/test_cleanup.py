@@ -69,6 +69,33 @@ class CleanupTest(Base):
         self.assert_nothing_left()
         self.assertIn("Final charge", self.console.text)
 
+    def test_request_that_could_not_be_saved_is_never_sent(self):
+        def save(rental):
+            raise OSError(28, "No space left on device")
+        with mock.patch.object(Rental, "save", save):
+            self.assertEqual(self.studio(), 1)
+        self.assertEqual(self.fake.counts.get("rent", 0), 0)       # not at the start and not during tidy-up
+        self.assertEqual(self.fake.rentals, {})
+        self.assertIn("No space left on device", self.console.text)
+
+    def test_terminal_that_has_gone_away_does_not_block_the_stop(self):
+        console = ScriptedConsole(self.fake, answers=["n"], interrupt_after=8)
+        real, state = console.say, {"gone": False}
+        def say(text=""):
+            if text.startswith("Stopping the GPU session"):
+                state["gone"] = True
+            if state["gone"]:
+                raise BrokenPipeError(32, "Broken pipe")
+            real(text)
+        console.say = say
+        self.studio(console)
+        self.assert_nothing_left()
+
+    def test_real_console_swallows_a_closed_terminal(self):
+        from ukiyo_unsloth.core.console import Console
+        with mock.patch("builtins.print", side_effect=BrokenPipeError(32, "Broken pipe")):
+            Console().say("anything")
+
     def test_sigterm_while_studio_is_open(self):
         console = ScriptedConsole(self.fake, answers=["n"])
         real = console.sleep
@@ -112,8 +139,7 @@ class CleanupTest(Base):
         def broken_close(tunnel):
             raise OSError("tunnel process is gone")
         with mock.patch.object(FakeTunnel, "close", broken_close):
-            with self.assertRaises(OSError):
-                self.studio(answers=["n"], interrupt_after=8)
+            self.assertEqual(self.studio(answers=["n"], interrupt_after=8), 1)
         self.assert_nothing_left()
 
     def test_ctrl_c_during_the_stop_itself_keeps_stopping(self):
