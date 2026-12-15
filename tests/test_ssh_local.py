@@ -45,6 +45,16 @@ class LocalSshTest(unittest.TestCase):
                                   stdin="topsecret\n", on_line=lines.append, hide=("topsecret",))
         self.assertEqual((code, lines), (7, ["got [hidden]", "two"]))
 
+    def test_a_private_key_printed_line_by_line_is_removed_from_streamed_output(self):
+        lines = []
+        self.remote.stream(["sh", "-c", "echo before; cat; echo after"], stdin=FAKE_PRIVATE_KEY, on_line=lines.append)
+        joined = "\n".join(lines)
+        self.assertEqual((lines[0], lines[-1]), ("before", "after"))
+        for piece in ("PRIVATE KEY", "FAKEKEYFAKEKEYFAKEKEY"):
+            self.assertNotIn(piece, joined)
+        code, out, _ = self.remote.run(["cat"], stdin=FAKE_PRIVATE_KEY.replace("\n", "\r\n"))
+        self.assertNotIn("FAKEKEY", out)
+
     def test_send_file_writes_the_exact_bytes(self):
         source = self.home / "local name with spaces.bin"
         source.write_bytes(os.urandom(300_000))

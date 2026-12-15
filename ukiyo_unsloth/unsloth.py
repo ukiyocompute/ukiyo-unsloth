@@ -103,9 +103,11 @@ def studio(console, api, *, gpu, count, cap, results, make_remote=ssh.Remote, po
         except (ssh.RemoteError, OSError, KeyboardInterrupt) as error:
             console.say("The results were not copied: " + (getattr(error, "message", None) or str(error) or "interrupted"))
     finally:
-        if tunnel:
-            tunnel.close()
-        launch.finish(console, rental)
+        try:
+            if tunnel:
+                tunnel.close()
+        finally:
+            launch.finish(console, rental)                  # tidying up the tunnel never gets in the way of the stop
     return 0
 
 

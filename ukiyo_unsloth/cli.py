@@ -25,7 +25,6 @@ def parser():
 
     def session(command):
         command.add_argument("--gpu", default="RTX 4090", help='GPU to rent (default: "RTX 4090")')
-        command.add_argument("--count", type=int, default=1, help="number of GPUs (default: 1)")
         command.add_argument("--cap", metavar="USD", help="the most this session may cost; asked when left out")
         command.add_argument("--results", default="unsloth-results", metavar="FOLDER",
                              help="local folder for copied results (default: ./unsloth-results)")
@@ -72,9 +71,9 @@ def main(argv=None, console=None, make_remote=ssh.Remote):
             return unsloth.stop(console, api)
         api = account.ensure(console)
         if args.command == "studio":
-            return unsloth.studio(console, api, gpu=args.gpu, count=args.count, cap=args.cap, results=args.results,
+            return unsloth.studio(console, api, gpu=args.gpu, count=1, cap=args.cap, results=args.results,
                                   make_remote=make_remote)
-        return unsloth.train(console, api, config=args.config, data=args.data, gpu=args.gpu, count=args.count,
+        return unsloth.train(console, api, config=args.config, data=args.data, gpu=args.gpu, count=1,
                              cap=args.cap, results=args.results, hf_token_from_env=args.hf_token_from_env,
                              make_remote=make_remote)
     except KeyboardInterrupt:

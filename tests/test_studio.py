@@ -179,6 +179,11 @@ class StudioTest(Base):
         self.assertIn("--cap", self.console.text)
         self.assertEqual(len(self.fake.bodies["rent"]), 1)
 
+    def test_only_single_gpu_sessions_can_be_asked_for(self):
+        with self.assertRaises(SystemExit):
+            cli.main(["studio", "--count", "2", "--cap", "1"], console=ScriptedConsole(self.fake))
+        self.assertEqual(self.fake.counts.get("rent", 0), 0)
+
     def test_stop_command_ends_a_session_left_behind(self):
         self.login()
         from ukiyo_unsloth.core.api import UkiyoApi

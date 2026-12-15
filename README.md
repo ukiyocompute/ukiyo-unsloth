@@ -1,8 +1,8 @@
 # Ukiyo for Unsloth
 
-Fine-tune with [Unsloth](https://unsloth.ai) on a rented [Ukiyo](https://u-kiyo.ai) GPU. One command rents the GPU, installs Unsloth on it with Unsloth's own installer, and opens **Unsloth Studio in your browser**. The GPU is on Ukiyo; everything else stays on your computer.
+Fine-tune with [Unsloth](https://unsloth.ai) on a rented [Ukiyo](https://u-kiyo.ai) GPU. One command rents the GPU, installs Unsloth on it with Unsloth's own installer, and opens **Unsloth Studio in your browser**. Training runs on the rented GPU: your config, the dataset files you name, the models and the results live there until you copy the results home. Your Ukiyo login stays on your computer.
 
-> **Status: 0.1.0, pre-release.** The tool passes its automated tests. The end-to-end run on a live GPU has not been done yet, so times, disk use and costs are not stated here.
+> **Status: 0.1.0, pre-release.** The tool passes its automated tests. The end-to-end run on a live GPU has not been done yet. Until it has, treat these as unconfirmed: that Unsloth's installer finishes unattended on a Ukiyo machine, that Studio starts headless with the session password, the exact `unsloth train` flags the tool passes, and where Studio keeps results for the copy-home step. Times, disk use and costs are not stated here for the same reason.
 
 This is an independent tool made by Ukiyo. It is not made or endorsed by Unsloth AI. It does not contain or redistribute Unsloth: your rented machine downloads Unsloth from unsloth.ai.
 
@@ -62,7 +62,7 @@ When you are done, press **Ctrl-C** in the terminal. You are asked whether to co
 ukiyo-unsloth train config.yaml --data my-rows.jsonl --gpu "RTX 4090" --cap 3.00
 ```
 
-This runs `unsloth train --config config.yaml` on the GPU, shows the log, copies the output folder to `./unsloth-results/` and ends the session by itself. The exit code is the training's exit code. See [`examples/llama-1b-alpaca.yaml`](examples/llama-1b-alpaca.yaml).
+This runs `unsloth train --config config.yaml` on the GPU, shows the log, copies the output folder to `./unsloth-results/` and ends the session by itself. The exit code is the training's exit code (or 1 if training succeeded but the results could not be copied home). See [`examples/llama-1b-alpaca.yaml`](examples/llama-1b-alpaca.yaml).
 
 - `--data FILE` uploads a local dataset file (repeatable). Only the config and the files you name are sent.
 - `--hf-token-from-env` passes `HF_TOKEN` from your terminal to the GPU, for gated models.

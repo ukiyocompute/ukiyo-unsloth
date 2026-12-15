@@ -88,7 +88,7 @@ class Rental:
         self.record = None
         try:
             os.unlink(self.path())
-        except FileNotFoundError:
+        except OSError:
             pass
 
     def note(self, **values):
@@ -137,7 +137,10 @@ class Rental:
             rentalId=rental.get("rentalId") or self.record.get("rentalId"),
             deploymentId=rental.get("deploymentId") or deployment.get("id") or self.record.get("deploymentId"),
             hourlyPriceMinor=rental.get("hourlyPriceMinor") or self.record["hourlyPriceMinor"])
-        self.save()
+        try:
+            self.save()
+        except OSError:
+            pass            # a full or broken disk must not lose track of a rental: the key saved before sending still finds it
 
     def status(self):
         rental = self.api.rental(self.record["rentalId"])

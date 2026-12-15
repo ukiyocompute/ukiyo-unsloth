@@ -27,14 +27,19 @@ def bring_up(console, api, name, *, gpu, count, cap, make_remote=ssh.Remote, pol
     rental = Rental(api, name, poll_seconds=poll_seconds, sleep=console.sleep)
     saved = rental.load()
     if saved and saved.get("rentalId"):
+        # From here a rental is known to exist. Whatever goes wrong while rejoining it, it is stopped, not left billing.
         try:
             view = rental.status()
-        except ApiError as error:
-            raise LaunchError("Could not read the session that was started earlier: " + error.message) from None
-        if view.get("status") in ("ACTIVE", "PROVISIONING"):
-            console.say("A GPU session from before is still running and still being billed. Rejoining it.")
-            rental.wait_active(lambda _: console.say("  waiting for the GPU…"))
-            return rental, make_remote(rental.access()), False
+            if view.get("status") in ("ACTIVE", "PROVISIONING"):
+                console.say("A GPU session from before is still running and still being billed. Rejoining it.")
+                rental.wait_active(lambda _: console.say("  waiting for the GPU…"))
+                return rental, make_remote(rental.access()), False
+        except BaseException as error:
+            finish(console, rental)
+            if isinstance(error, ApiError):
+                raise LaunchError("Could not rejoin the session that was started earlier, so it was stopped: "
+                                  + error.message) from None
+            raise
         finish(console, rental)                             # it ended by itself: report it, then start anew
         rental = Rental(api, name, poll_seconds=poll_seconds, sleep=console.sleep)
     elif saved:
@@ -54,15 +59,19 @@ def bring_up(console, api, name, *, gpu, count, cap, make_remote=ssh.Remote, pol
                 f"{money(budget)} cap.")
     console.say(f"This session never costs more than {money(budget)}, even if this computer is off. That is up to "
                 f"{minutes} minutes; it may end sooner because Ukiyo keeps a safety reserve.")
+    # Once the request is sent, a rental may exist even if its answer never arrives. Every way out of this
+    # block except Ukiyo's own refusal therefore goes through finish(), which finds that rental by its key.
     try:
-        rental.start(offer, budget)
-    except ApiError as error:
-        raise LaunchError(f"Ukiyo did not start the GPU: {error.message}. Nothing was charged. "
-                          "Try another GPU or a higher cap.") from None
-    try:
+        try:
+            rental.start(offer, budget)
+        except ApiError as error:
+            raise LaunchError(f"Ukiyo did not start the GPU: {error.message}. Nothing was charged. "
+                              "Try another GPU or a higher cap.") from None
         console.say("Waiting for the GPU. You are billed only once it is active.")
         rental.wait_active(lambda _: console.say("  still starting…"))
         return rental, make_remote(rental.access()), True
+    except LaunchError:
+        raise                                               # refused: nothing exists and nothing was saved
     except BaseException:
         finish(console, rental)                             # never leave a rental behind
         raise

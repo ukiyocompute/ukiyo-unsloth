@@ -122,13 +122,16 @@ class Tunnel:
         return self.process.poll() is None
 
     def close(self):
-        if self.alive():
-            self.process.terminate()
-            try:
-                self.process.wait(5)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-                self.process.wait()
+        try:
+            if self.alive():
+                self.process.terminate()
+                try:
+                    self.process.wait(5)
+                except subprocess.TimeoutExpired:
+                    self.process.kill()
+                    self.process.wait()
+        except OSError:
+            pass
 
 
 class Remote:
@@ -145,8 +148,14 @@ class Remote:
         return f"{self._access['username']}@{self._access['host']}"
 
     def _clean(self, raw):
+        """Output with the private key removed, whether it arrives whole or one line at a time."""
         text = raw.decode(errors="replace") if isinstance(raw, bytes) else raw
-        return text.replace(self._access["privateKey"], "[redacted]")
+        text = text.replace(self._access["privateKey"], "[redacted]")
+        pieces = [piece.strip() for piece in self._access["privateKey"].splitlines()]
+        for piece in pieces:
+            if len(piece) >= 8:
+                text = text.replace(piece, "[redacted]")
+        return text
 
     @staticmethod
     def _command(argv):

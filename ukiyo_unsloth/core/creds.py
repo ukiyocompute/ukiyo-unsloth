@@ -37,6 +37,9 @@ def api_origin(value=None):
     if not value.isprintable() or " " in value or "\\" in value or "%" in value or "//" not in value:
         raise ValueError("Use an HTTPS API origin (HTTP is allowed only on loopback for local testing).")
     url = urlsplit(value)
+    # Older Pythons read ":+443" or ": 443" as a port. Only plain digits are a port here, on every version.
+    if not re.fullmatch(r"(\[[0-9A-Fa-f:.]*\]|[^:\[\]]*)(:[0-9]{0,5})?", url.netloc.rpartition("@")[2]):
+        raise ValueError("Use an HTTPS API origin (HTTP is allowed only on loopback for local testing).")
     try:
         port, host = url.port, _canonical_host(url.hostname or "")
     except ValueError:
