@@ -96,6 +96,70 @@ class CleanupTest(Base):
         with mock.patch("builtins.print", side_effect=BrokenPipeError(32, "Broken pipe")):
             Console().say("anything")
 
+    def test_repeated_interrupts_during_the_stop_cannot_abandon_it(self):
+        console = ScriptedConsole(self.fake, answers=["n"], interrupt_after=8)
+        real_sleep, real_say, state = console.sleep, console.say, {"stopping": False, "sleeps": 0, "says": 0}
+        self.fake.fail_next("terminate", 503, "UNAVAILABLE")        # the first stop attempt has to wait and retry
+        def sleep(seconds):
+            if state["stopping"] and state["sleeps"] < 2:
+                state["sleeps"] += 1
+                raise KeyboardInterrupt                             # Ctrl-C while the stop is waiting, twice
+            real_sleep(seconds)
+        def say(text=""):
+            if text.startswith("Stopping the GPU session"):
+                state["stopping"] = True
+            if text.startswith("Still stopping") and state["says"] < 2:
+                state["says"] += 1
+                raise KeyboardInterrupt                             # and again while the notice is being printed
+            real_say(text)
+        console.sleep, console.say = sleep, say
+        self.assertEqual(self.studio(console), 0)
+        self.assertEqual((state["sleeps"], state["says"]), (2, 2))
+        self.assert_nothing_left()
+
+    def test_real_signals_during_the_stop_are_only_noted(self):
+        console = ScriptedConsole(self.fake, answers=["n"], interrupt_after=8)
+        real_sleep, state = console.sleep, {"stopping": False, "sent": 0}
+        self.fake.fail_next("terminate", 503, "UNAVAILABLE")
+        real_say = console.say
+        def say(text=""):
+            if text.startswith("Stopping the GPU session"):
+                state["stopping"] = True
+            real_say(text)
+        def sleep(seconds):
+            if state["stopping"] and state["sent"] < 3:
+                os.kill(os.getpid(), (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)[state["sent"]])
+                state["sent"] += 1
+            real_sleep(seconds)
+        console.sleep, console.say = sleep, say
+        before = signal.getsignal(signal.SIGINT)
+        self.assertEqual(self.studio(console), 0)
+        self.assertEqual(state["sent"], 3)                          # SIGINT, SIGTERM and SIGHUP all arrived mid-stop
+        self.assertIn("Still stopping", self.console.text)
+        self.assertIs(signal.getsignal(signal.SIGINT), before)
+        self.assert_nothing_left()
+
+    def test_stop_command_interrupted_twice_still_stops(self):
+        self.running_session()
+        console = ScriptedConsole(self.fake)
+        real_sleep, state = console.sleep, {"n": 0}
+        self.fake.fail_next("terminate", 503, "UNAVAILABLE")
+        def sleep(seconds):
+            state["n"] += 1
+            if state["n"] <= 2:
+                raise KeyboardInterrupt
+            real_sleep(seconds)
+        console.sleep = sleep
+        self.assertEqual(cli.main(["stop"], console=console), 0)
+        self.assertIn("Final charge", console.text)
+        self.assert_nothing_left()
+
+    def test_save_that_fails_at_the_last_step_leaves_no_file_and_sends_nothing(self):
+        with mock.patch("os.fsync", side_effect=OSError(5, "Input/output error")):
+            self.assertEqual(self.studio(), 1)
+        self.assertEqual(self.fake.counts.get("rent", 0), 0)
+        self.assertEqual(sorted(p.name for p in self.session_file().parent.iterdir()), ["credentials.json"])
+
     def test_sigterm_while_studio_is_open(self):
         console = ScriptedConsole(self.fake, answers=["n"])
         real = console.sleep

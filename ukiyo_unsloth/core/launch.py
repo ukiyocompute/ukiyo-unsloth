@@ -1,5 +1,7 @@
 """The part every integration shares: rent a GPU under a cap (or rejoin the one that is running),
 reach it, and end it with the final charge. An integration adds only what it installs and serves."""
+import signal
+
 from . import ssh
 from .api import ApiError
 from .rental import Rental, RentalError, find_offer, money, offer_lines, to_minor
@@ -86,23 +88,41 @@ def _tell(console, text):
 
 
 def finish(console, rental):
-    """End the rental and report the charge. Safe to call twice. Nothing said or interrupted here skips the stop."""
-    try:
-        if not (rental.record or rental.load()):
-            return None
-    except (OSError, ValueError, RentalError):
-        if not rental.record:
-            return None                                     # nothing in memory and nothing readable: nothing was sent
-    announced, result = False, None
-    while True:
+    """End the rental and report the charge. Safe to call twice.
+
+    From the first line until Ukiyo has accepted the stop, Ctrl-C, a kill and a closed terminal are only noted.
+    However many arrive, and whenever, the loop goes round again; nothing leaves it but a finished stop."""
+    def noted(signum, frame):
+        _tell(console, "Still stopping. The session is not left running; please wait.")
+
+    previous = {}
+    for name in ("SIGINT", "SIGTERM", "SIGHUP"):
         try:
-            if not announced:
-                announced = True
-                _tell(console, "Stopping the GPU session…")
-            result = rental.stop(on_wait=lambda _: None)
-            break
-        except KeyboardInterrupt:
-            _tell(console, "Still stopping. The session is not left running; please wait.")
+            previous[name] = signal.signal(getattr(signal, name), noted)
+        except (AttributeError, ValueError):
+            pass                                            # no such signal here, or not the main thread
+    notes, result = ["Stopping the GPU session…"], None
+    try:
+        while True:
+            try:
+                try:
+                    if not (rental.record or rental.load()):
+                        return None
+                except (OSError, ValueError, RentalError):
+                    if not rental.record:
+                        return None                         # nothing in memory and nothing readable: nothing was sent
+                while notes:
+                    _tell(console, notes.pop(0))
+                result = rental.stop(on_wait=lambda _: None)
+                break
+            except KeyboardInterrupt:
+                notes.append("Still stopping. The session is not left running; please wait.")
+    finally:
+        for name, handler in previous.items():
+            try:
+                signal.signal(getattr(signal, name), handler)
+            except (ValueError, TypeError):
+                pass
     if result is None:
         return None
     if result["chargeFinal"]:

@@ -78,11 +78,18 @@ class Rental:
             pass
         fd = creds.open_private(temp, os.O_WRONLY, create=True)
         try:
-            creds.write_all(fd, (json.dumps(self.record) + "\n").encode())
-            os.fsync(fd)
-        finally:
-            os.close(fd)
-        os.replace(temp, self.path())
+            try:
+                creds.write_all(fd, (json.dumps(self.record) + "\n").encode())
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+            os.replace(temp, self.path())
+        except BaseException:
+            try:
+                os.unlink(temp)         # a save that failed leaves nothing behind
+            except OSError:
+                pass
+            raise
 
     def clear(self):
         self.record = None
