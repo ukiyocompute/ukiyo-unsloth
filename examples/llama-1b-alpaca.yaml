@@ -1,0 +1,13 @@
+# A small first run for `ukiyo-unsloth train`: 60 steps of LoRA on a 1B model.
+# Field names are those of `unsloth train --config` (Unsloth 2026.12).
+model: unsloth/Llama-3.2-1B-Instruct
+data:
+  dataset: yahma/alpaca-cleaned
+  format_type: alpaca
+training:
+  max_steps: 60
+  max_seq_length: 2048
+  load_in_4bit: true
+lora:
+  lora_r: 16
+  lora_alpha: 16
