@@ -118,6 +118,11 @@ def _release_signals(mask):
                 pass
 
 
+BUDGET_STOP_REASONS = frozenset({"order_limit_reached", "BUDGET_REACHED", "MAX_SPEND_REACHED"})
+PROVIDER_GUARD_STOP_REASONS = frozenset({"PROVIDER_STOP_97", "PROVIDER_STOP", "PROVIDER_SPEND_GUARD",
+                                         "PROVIDER_COST_LIMIT_REACHED"})
+
+
 def finish(console, rental):
     """End the rental and report the charge. Safe to call twice.
 
@@ -147,8 +152,12 @@ def finish(console, rental):
         else:
             _tell(console, f"The GPU is stopped. Charged so far: {money(result['chargedMinor'])}; "
                            "Ukiyo confirms the final amount a few minutes later.")
-        if result.get("reason") == "order_limit_reached":
-            _tell(console, "The session ended because it reached its cap.")
+        reason = result.get("reason")
+        if reason in BUDGET_STOP_REASONS:
+            _tell(console, "The session ended because it reached your budget cap.")
+        elif reason in PROVIDER_GUARD_STOP_REASONS:
+            _tell(console, "The session ended by Ukiyo's provider spending guard "
+                           "(97% of the provider cost allocation for your session).")
         return result
     finally:
         _release_signals(mask)

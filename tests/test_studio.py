@@ -151,7 +151,19 @@ class StudioTest(Base):
         code = cli.main(["studio", "--cap", "0.10"], console=self.console, make_remote=self.make_remote)
         self.assertEqual(code, 0)
         self.assertIn("The GPU session has ended at Ukiyo", self.console.text)
-        self.assertIn("reached its cap", self.console.text)
+        self.assertIn("reached your budget cap", self.console.text)
+        self.assertNotIn("provider spending guard", self.console.text)
+        self.assertIn("Final charge: $0.10", self.console.text)
+
+    def test_session_stopped_by_the_provider_guard_is_reported(self):
+        self.login()
+        self.fake.cap_stop_reason = "PROVIDER_STOP_97"
+        self.console = ScriptedConsole(self.fake)
+        code = cli.main(["studio", "--cap", "0.10"], console=self.console, make_remote=self.make_remote)
+        self.assertEqual(code, 0)
+        self.assertIn("The GPU session has ended at Ukiyo", self.console.text)
+        self.assertIn("provider spending guard", self.console.text)
+        self.assertNotIn("budget cap", self.console.text)
         self.assertIn("Final charge: $0.10", self.console.text)
 
     def test_cap_above_balance_is_refused_before_renting(self):

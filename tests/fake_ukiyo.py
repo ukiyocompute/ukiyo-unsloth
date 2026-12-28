@@ -41,6 +41,7 @@ class FakeUkiyo:
         self.billing_model = "ACCOUNT_BALANCE"
         self.fail_provisioning = False    # True: new rentals end FAILED instead of ACTIVE, at no charge
         self.name_deployment_late = False # True: deploymentId and deployment are null until the rental is ACTIVE
+        self.cap_stop_reason = "order_limit_reached"   # why Ukiyo ends a session at its cap
         self.checkout_prefix = "https://checkout.stripe.com/c/pay/"
         self.ssh = {"host": "127.0.0.1", "port": 22, "username": "root"}
         self.accounts = {}                # token -> account
@@ -262,7 +263,7 @@ class FakeUkiyo:
         if rental["terminateAt"] is not None:
             end, reason = rental["terminateAt"], "USER_REQUESTED"
         if self.now >= cap_at and (end is None or cap_at < end):
-            end, reason = cap_at, "order_limit_reached"
+            end, reason = cap_at, self.cap_stop_reason
         if rental.get("fail") and self.now >= active_at:
             end, reason = active_at, "PROVISIONING_FAILED"
         if end is None:

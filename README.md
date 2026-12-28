@@ -2,7 +2,7 @@
 
 Fine-tune with [Unsloth](https://unsloth.ai) on a rented [Ukiyo](https://u-kiyo.ai) GPU. One command rents the GPU, installs Unsloth on it with Unsloth's own installer, and opens **Unsloth Studio in your browser**. Training runs on the rented GPU: your config, the dataset files you name, the models and the results live there until you copy the results home. Your Ukiyo login stays on your computer.
 
-> **Status: 0.1.0, pre-release.** The tool passes its automated tests. The end-to-end run on a live GPU has not been done yet. Until it has, treat these as unconfirmed: that Unsloth's installer finishes unattended on a Ukiyo machine, that Studio starts headless with the session password, the exact `unsloth train` flags the tool passes, and where Studio keeps results for the copy-home step. Times, disk use and costs are not stated here for the same reason.
+> **Status: 0.1.0, pre-release; not yet on PyPI.** Verified on a live rented GPU: the rental, Unsloth's own installer finishing unattended, the headless Studio start with the session password, and a training job. Copying the results home is being re-verified after Ukiyo's provider spending-guard change. Times, disk use and costs vary and are not stated here.
 
 This is an independent tool made by Ukiyo. It is not made or endorsed by Unsloth AI. It does not contain or redistribute Unsloth: your rented machine downloads Unsloth from unsloth.ai.
 
@@ -10,21 +10,13 @@ This is an independent tool made by Ukiyo. It is not made or endorsed by Unsloth
 
 You need Python 3.9 or newer and the `ssh` program. macOS and Linux have both.
 
-```bash
-python3 -m pip install --user ukiyo-unsloth
-```
-
-Or run it without installing, if you use [uv](https://docs.astral.sh/uv/):
-
-```bash
-uvx ukiyo-unsloth --help
-```
-
-Until the package is on PyPI, install from this repository:
+Install from this repository:
 
 ```bash
 python3 -m pip install --user git+https://github.com/ukiyocompute/ukiyo-unsloth
 ```
+
+Once the package is published on PyPI, `python3 -m pip install --user ukiyo-unsloth` and, with [uv](https://docs.astral.sh/uv/), `uvx ukiyo-unsloth` will install it from there.
 
 If your shell cannot find `ukiyo-unsloth` after a `--user` install, run it as `python3 -m ukiyo_unsloth.cli`.
 
@@ -70,7 +62,7 @@ This runs `unsloth train --config config.yaml` on the GPU, shows the log, copies
 ## Stopping and what you pay
 
 - You pay for the time the GPU is active, at the hourly price shown, plus data transfer by volume. Installing Unsloth, downloading models and copying results are part of that time.
-- **The cap is enforced by Ukiyo, not by your computer.** The session ends before the cap is passed even if your computer is off. It may end a little sooner than the longest time shown, because Ukiyo keeps a safety reserve.
+- **The cap is enforced by Ukiyo, not by your computer.** The session ends when your cap is reached, or when the actual provider cost of the machine reaches 97% of Ukiyo's provider allocation for your session, whichever comes first — even if your computer is off. Any unused credit returns to your Ukiyo balance.
 - Ctrl-C, closing the terminal, or `ukiyo-unsloth stop` ends the session. If the tool is killed outright, the session keeps running until its cap: run `ukiyo-unsloth studio` to rejoin it or `ukiyo-unsloth stop` to end it.
 - There is no idle auto-stop in this version.
 - Nothing is kept on the GPU after the session ends. Copy your results home or push them to Hugging Face first.
