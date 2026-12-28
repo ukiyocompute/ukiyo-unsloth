@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ukiyo-unsloth"
-version = "0.1.0"
+version = "0.1.1"
 description = "Fine-tune with Unsloth on a rented Ukiyo GPU: Unsloth Studio in your browser, the GPU on Ukiyo."
 readme = "README.md"
 license = { text = "MIT" }

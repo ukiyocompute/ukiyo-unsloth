@@ -2,7 +2,7 @@
 
 Fine-tune with [Unsloth](https://unsloth.ai) on a rented [Ukiyo](https://u-kiyo.ai) GPU. One command rents the GPU, installs Unsloth on it with Unsloth's own installer, and opens **Unsloth Studio in your browser**. Training runs on the rented GPU: your config, the dataset files you name, the models and the results live there until you copy the results home. Your Ukiyo login stays on your computer.
 
-> **Status: 0.1.0, pre-release; not yet on PyPI.** Verified on a live rented GPU: the rental, Unsloth's own installer finishing unattended, the headless Studio start with the session password, and a training job. Copying the results home is being re-verified after Ukiyo's provider spending-guard change. Times, disk use and costs vary and are not stated here.
+> **Status: 0.1.1, pre-release; not yet on PyPI.** Verified on a live rented GPU (Dec 29, 2026): the rental, Unsloth's own installer finishing unattended, the headless Studio start with the session password, and a real QLoRA fine-tune (llama-1b-alpaca, 60 steps) on an RTX 5090 — the 6 result files were copied home, the session stopped by itself, the final charge was $0.29, and there were no errors. Your times, disk use and costs will vary.
 
 This is an independent tool made by Ukiyo. It is not made or endorsed by Unsloth AI. It does not contain or redistribute Unsloth: your rented machine downloads Unsloth from unsloth.ai.
 
@@ -36,7 +36,7 @@ If you already use the Ukiyo CLI or the Ukiyo ComfyUI extension on this computer
 ukiyo-unsloth studio --gpu "RTX 4090" --cap 3.00
 ```
 
-`--cap` is the most this session may cost, in dollars. You choose it; there is no default. If you leave it out you are asked.
+`--cap` is required: the most this session may cost, in dollars — for example `--cap 5` for a small run. There is no default; if you leave it out you are asked.
 
 What happens:
 
@@ -46,7 +46,7 @@ What happens:
 4. An encrypted SSH tunnel is opened and your browser opens `http://127.0.0.1:<port>`. The password is printed in the terminal.
 5. You fine-tune in Studio as described in [Unsloth's documentation](https://unsloth.ai/docs).
 
-When you are done, press **Ctrl-C** in the terminal. You are asked whether to copy the results to `./unsloth-results/` (copying is billed time), then the session ends and the final charge is shown.
+When you are done, press **Ctrl-C** in the terminal. You are asked whether to copy the results to your results folder (copying is billed time), then the session ends and the final charge is shown. Results go to the folder given with `--results`; by default `./unsloth-results/`, relative to the directory you run the command from.
 
 ## 3. Training from a config file
 
@@ -54,7 +54,7 @@ When you are done, press **Ctrl-C** in the terminal. You are asked whether to co
 ukiyo-unsloth train config.yaml --data my-rows.jsonl --gpu "RTX 4090" --cap 3.00
 ```
 
-This runs `unsloth train --config config.yaml` on the GPU, shows the log, copies the output folder to `./unsloth-results/` and ends the session by itself. The exit code is the training's exit code (or 1 if training succeeded but the results could not be copied home). See [`examples/llama-1b-alpaca.yaml`](examples/llama-1b-alpaca.yaml).
+This runs `unsloth train --config config.yaml` on the GPU, shows the log, copies the output folder to your results folder (`--results`; default `./unsloth-results/`, relative to the directory you run the command from) and ends the session by itself. The exit code is the training's exit code (or 1 if training succeeded but the results could not be copied home). See [`examples/llama-1b-alpaca.yaml`](examples/llama-1b-alpaca.yaml).
 
 - `--data FILE` uploads a local dataset file (repeatable). Only the config and the files you name are sent.
 - `--hf-token-from-env` passes `HF_TOKEN` from your terminal to the GPU, for gated models.
@@ -62,7 +62,7 @@ This runs `unsloth train --config config.yaml` on the GPU, shows the log, copies
 ## Stopping and what you pay
 
 - You pay for the time the GPU is active, at the hourly price shown, plus data transfer by volume. Installing Unsloth, downloading models and copying results are part of that time.
-- **The cap is enforced by Ukiyo, not by your computer.** The session ends when your cap is reached, or when the actual provider cost of the machine reaches 97% of Ukiyo's provider allocation for your session, whichever comes first — even if your computer is off. Any unused credit returns to your Ukiyo balance.
+- **Session cap.** `--cap` is required (for example `--cap 5` for a small run). The session stops when your cap is reached, or when Ukiyo's provider spending guard fires (at 97% of Ukiyo's provider allocation for your session), whichever comes first. Any unused credit returns to your Ukiyo balance. The cap is enforced by Ukiyo, not by your computer, even if your computer is off.
 - Ctrl-C, closing the terminal, or `ukiyo-unsloth stop` ends the session. If the tool is killed outright, the session keeps running until its cap: run `ukiyo-unsloth studio` to rejoin it or `ukiyo-unsloth stop` to end it.
 - There is no idle auto-stop in this version.
 - Nothing is kept on the GPU after the session ends. Copy your results home or push them to Hugging Face first.

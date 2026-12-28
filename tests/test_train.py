@@ -38,6 +38,21 @@ class TrainTest(Base):
         self.assertIn("Final charge", self.console.text)
         self.assertEqual(self.console.asked, [])                    # no question: it finishes by itself
 
+    def test_default_results_folder_is_unsloth_results_in_the_cwd(self):
+        original = os.getcwd()
+        os.chdir(self.work)
+        try:
+            self.console = ScriptedConsole(self.fake)
+            argv = ["train", str(self.config), "--cap", "1.50"]
+            self.assertEqual(cli.main(argv, console=self.console, make_remote=self.make_remote), 0)
+        finally:
+            os.chdir(original)
+        copied = list((self.work / "unsloth-results").glob("*/adapter_model.safetensors"))
+        self.assertEqual(len(copied), 1)
+        self.assertEqual(copied[0].parent.parent, self.work / "unsloth-results")
+        self.assertFalse((self.work / "unsloth-results" / "unsloth-results").exists())
+        self.assertFalse((self.work / "01_REPOS").exists())
+
     def test_output_folder_is_inside_unsloths_own_outputs_folder(self):
         self.assertEqual(RUN_OUTPUTS, STUDIO_RESULTS[0] + "/ukiyo-run")
         self.run_train()
